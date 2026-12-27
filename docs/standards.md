@@ -14,7 +14,7 @@ is new.
 | --- | --- | --- |
 | GitHub Actions workflow syntax | n/a | `.github/workflows/security-scan.yml` |
 | pre-commit hooks | gitleaks v8.30.1, pre-commit-hooks v6.0.0 | `.pre-commit-config.yaml` |
-| Tools the gate installs at run time | gitleaks 8.30.1, osv-scanner 2.5.1 | `env:` in `.github/workflows/security-scan.yml` |
+| Tools the gate installs at run time | gitleaks 8.30.1, osv-scanner 2.5.1, each with its SHA-256 | `env:` in `.github/workflows/security-scan.yml` |
 | Tools the gate installs unpinned | semgrep, zizmor (`pip install`), govulncheck (`@latest`) | `.github/workflows/security-scan.yml` |
 
 ## Checks
@@ -76,3 +76,7 @@ here.
 - gitleaks blocks; osv-scanner, govulncheck, semgrep and zizmor report only
   (`ce1b7cc`, README § *Tightening a stage*).
 - Tools installed into `$RUNNER_TEMP/bin`, no sudo (PR `#2`).
+- Their downloads come in 8 parts at once and are kept in
+  `~/.cache/izam-security-scan`, checked against the pinned SHA-256 on every
+  use. On the self-hosted runner's network one connection got about 50 KB/s, so
+  osv-scanner (58 MB) ran past the job's 15 minutes (27/12/2026).
