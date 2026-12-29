@@ -15,6 +15,7 @@ is new.
 | GitHub Actions workflow syntax | n/a | `.github/workflows/security-scan.yml` |
 | pre-commit hooks | gitleaks v8.30.1, pre-commit-hooks v6.0.0 | `.pre-commit-config.yaml` |
 | Tools the gate installs at run time | gitleaks 8.30.1, osv-scanner 2.5.1, each with its SHA-256 | `env:` in `.github/workflows/security-scan.yml` |
+| CodeQL, when a caller asks for it | codeql-action v4.39.4, by commit SHA | `.github/workflows/security-scan.yml` |
 | Tools the gate installs unpinned | semgrep, zizmor (`pip install`), govulncheck (`@latest`) | `.github/workflows/security-scan.yml` |
 
 ## Checks
@@ -32,13 +33,12 @@ on this repository's own pull requests.
 
 ## Tests
 
-None. The gate has only been exercised by its callers' pull requests and
-scheduled runs (for example `repo-template` and `project-setup`, both
-green on their scheduled run of 19/10/2026).
+None. The gate is exercised by its callers' releases and by the runs they
+start by hand, for example `repo-template`.
 
 Coverage: not applicable. The repository holds workflow YAML and one inline
-`github-script` body; there is no library code a line-coverage tool can
-measure. Its tests are fixture repositories run through the gate, planned in
+shell report; there is no library code a line-coverage tool can measure.
+Its tests are fixture repositories run through the gate, planned in
 `plans/01-quality-gates.md`.
 
 ## Constraints
@@ -59,8 +59,8 @@ From `README.md` § *Conventions*, held by zizmor:
 - `persist-credentials: false` on every checkout.
 - Every action pinned to a full commit SHA with the version in a trailing
   comment.
-- Dynamic values reach `run:` and `github-script` through `env:`, never
-  through `${{ }}` interpolation in the body.
+- Dynamic values reach `run:` through `env:`, never through `${{ }}`
+  interpolation in the body.
 - Commits: Conventional Commits with a scope (`fix(security-scan): ...`,
   `ci(deps): ...`), lowercase subject; changes land through pull requests.
 - No attribution lines in commits or PRs.
@@ -68,13 +68,15 @@ From `README.md` § *Conventions*, held by zizmor:
 ## CI
 
 No workflow runs on this repository's own pull requests. `security-scan.yml`
-is `workflow_call` only, and Dependabot is the only automation that runs
-here.
+is `workflow_call` only. `release.yml` calls it when a `v*` tag is pushed and
+then creates the GitHub release. Dependabot is the only other automation.
 
 ## Decided
 
-- gitleaks blocks; osv-scanner, govulncheck, semgrep and zizmor report only
-  (`ce1b7cc`, README § *Tightening a stage*).
+- gitleaks blocks; osv-scanner, govulncheck, semgrep, zizmor and CodeQL
+  report only (`ce1b7cc`, README § *Tightening a stage*).
+- The scan runs before a release and by hand, not on pull requests or on a
+  schedule (29/12/2026). Callers grant `contents: read` and nothing else.
 - Tools installed into `$RUNNER_TEMP/bin`, no sudo (PR `#2`).
 - Their downloads come in 8 parts at once and are kept in
   `~/.cache/izam-security-scan`, checked against the pinned SHA-256 on every

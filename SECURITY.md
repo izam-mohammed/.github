@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-This repository has no releases, and callers use the reusable workflow at
-`@main`. Only the latest commit on `main` gets fixes.
+Callers pin the reusable workflow to a commit of `main`. Only the latest
+commit on `main` gets fixes, so a caller moves its pin to get one.
 
 ## Reporting a vulnerability
 
@@ -22,7 +22,7 @@ Helpful details:
 
 - the workflow or file, and the commit you looked at
 - what an attacker could do, and what they need first (for example a crafted
-  pull request against a calling repository)
+  file in a calling repository)
 - the smallest steps that show it
 
 ## What happens next
@@ -39,5 +39,5 @@ example a way to run code, read a token or write to a calling repository it
 should not) and the pre-commit baseline in `.pre-commit-config.yaml`.
 
 A problem in a tool the workflow runs (gitleaks, osv-scanner, govulncheck,
-semgrep, zizmor) belongs to that tool's own project; tell us too if the way
+semgrep, zizmor, CodeQL) belongs to that tool's own project; tell us too if the way
 the workflow uses it makes things worse.
