@@ -1,10 +1,15 @@
-# Reusable security gate for github.com/izam-mohammed repos.
+# Reusable security scan for github.com/izam-mohammed repos.
 #
-# Stage 1 (gitleaks) BLOCKS the merge. Every other stage reports to the PR
-# without failing it — flip a stage to blocking by removing its `|| true`
-# once that repo's backlog is clear.
+# It runs before a release (the caller's release.yml, on a version tag) and by
+# hand (the caller's security.yml). It does not run on pull requests.
 #
-# Callers grant: contents: read, pull-requests: write. No secrets are passed.
+# Stage 1 (gitleaks) BLOCKS the release: the job that publishes has
+# `needs: scan`. Every other stage reports its findings without failing. To make
+# one block too, remove its `|| true` once that repo's backlog is clear.
+#
+# Callers grant contents: read and nothing else. No secrets are passed. No job
+# here may ask for more: a run whose caller grants less than a job asks for does
+# not start.
 # Runs on GitHub-hosted ubuntu-latest unless the caller passes `runs-on`.
 # Nothing needs sudo, so it also runs on a self-hosted runner with no sudo
 # rights; the tools land in $RUNNER_TEMP/bin, which is wiped after each job.
@@ -33,6 +38,11 @@ on:
         required: false
         type: string
         default: '"ubuntu-latest"'
+      codeql-languages:
+        description: 'Public repos only. JSON list of CodeQL languages, e.g. ''["python","actions"]'''
+        required: false
+        type: string
+        default: '[]'
 
 permissions: {}
 
@@ -118,7 +128,7 @@ jobs:
         run: gitleaks dir . --redact --verbose --exit-code 1
 
       - name: Scan full history
-        if: github.event_name == 'schedule'
+        if: github.event_name != 'pull_request'
         run: gitleaks git . --redact --verbose --exit-code 1
 
   # ---------------------------------------------------------------- stage 2
@@ -279,82 +289,120 @@ jobs:
           retention-days: 14
 
   # ---------------------------------------------------------------- stage 5
-  report:
-    name: 'Stage 5 · PR report'
+  # Only when the caller names languages. No `name:` here, as a skipped matrix
+  # job would show it with the expression not filled in.
+  codeql:
+    if: inputs.codeql-languages != '[]'
     runs-on: ${{ fromJSON(inputs.runs-on) }}
-    needs: [secrets, deps, sast, workflows]
-    # A fork's pull request gets a read-only token, so the comment would fail
-    # with a 403 and mark the run red though every scan passed. Skip it there.
-    if: >-
-      always() && github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
+    timeout-minutes: 30
+    # Report only: a language that CodeQL cannot build must not stop a release.
+    # The report says which language has no result.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ${{ fromJSON(inputs.codeql-languages) }}
     permissions:
-      pull-requests: write
+      contents: read
     steps:
-      # Every dynamic value arrives via env and is read with process.env —
-      # never interpolated into the script body. See zizmor template-injection.
-      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        if: matrix.language == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ inputs.go-version }}
+
+      - uses: github/codeql-action/init@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.language == 'go' && 'autobuild' || 'none' }}
+          queries: security-extended
+
+      # Nothing goes to code scanning, so no security-events permission.
+      - uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          category: '/language:${{ matrix.language }}'
+          output: ${{ runner.temp }}/codeql
+          upload: never
+          upload-database: false
+
+      # One artifact per language. The report counts from these, because the
+      # jobs of a matrix overwrite each other's outputs.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codeql-report-${{ matrix.language }}
+          path: ${{ runner.temp }}/codeql/*.sarif
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # ----------------------------------------------------------------- report
+  report:
+    name: 'Report'
+    runs-on: ${{ fromJSON(inputs.runs-on) }}
+    needs: [secrets, deps, sast, workflows, codeql]
+    if: always()
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fetch the CodeQL reports
+        if: needs.codeql.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: codeql-report-*
+          path: ${{ runner.temp }}/codeql-reports
+
+      # Every dynamic value arrives via env, never interpolated into the script
+      # body. See zizmor template-injection.
+      - name: Write the summary
         env:
           R_SECRETS: ${{ needs.secrets.result }}
           R_DEPS: ${{ needs.deps.result }}
           R_SAST: ${{ needs.sast.result }}
           R_WORKFLOWS: ${{ needs.workflows.result }}
+          R_CODEQL: ${{ needs.codeql.result }}
           N_DEPS: ${{ needs.deps.outputs.count }}
           N_SAST: ${{ needs.sast.outputs.count }}
           N_WORKFLOWS: ${{ needs.workflows.outputs.count }}
           ECOSYSTEM: ${{ inputs.ecosystem }}
-        with:
-          script: |
-            const env = process.env;
-            const r = {
-              secrets:   env.R_SECRETS   || 'unknown',
-              deps:      env.R_DEPS      || 'unknown',
-              sast:      env.R_SAST      || 'unknown',
-              workflows: env.R_WORKFLOWS || 'unknown',
-            };
-            const n = {
-              deps:      env.N_DEPS      || '0',
-              sast:      env.N_SAST      || '0',
-              workflows: env.N_WORKFLOWS || '0',
-            };
-            const eco = env.ECOSYSTEM || '';
-            const icon = { success: '✅', failure: '❌', cancelled: '🚫', skipped: '⏭️' };
-            const ic = (k) => (icon[r[k]] || '❓') + ' ' + r[k];
-            const depTool = eco === 'go' ? 'osv-scanner + govulncheck' : 'osv-scanner';
-            const marker = '<!-- izam-security-scan -->';
-            const runUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+          CODEQL_LANGUAGES: ${{ inputs.codeql-languages }}
+        run: |
+          dep_tool='osv-scanner'
+          if [ "$ECOSYSTEM" = go ]; then dep_tool='osv-scanner + govulncheck'; fi
 
-            const body = [
-              marker,
-              '## Security scan',
-              '',
-              '| Stage | Scope | Findings | Result |',
-              '|---|---|---|---|',
-              `| 1 · Secrets | gitleaks — **blocking** | — | ${ic('secrets')} |`,
-              `| 2 · Dependencies | ${depTool} | ${n.deps} | ${ic('deps')} |`,
-              `| 3 · SAST | semgrep (${eco} packs) | ${n.sast} | ${ic('sast')} |`,
-              `| 4 · Workflows | zizmor | ${n.workflows} | ${ic('workflows')} |`,
-              '',
-              r.secrets === 'failure'
-                ? '> **A secret was detected — this PR cannot merge.** Rotate the credential first, then remove it from the diff. Deleting the line alone is not enough once it has been pushed.'
-                : '> Stages 2–4 report only; they do not block. Artifacts are retained 14 days.',
-              '',
-              `_Updated ${new Date().toISOString()} · [run](${runUrl})_`,
-            ].join('\n');
+          codeql_scope='codeql (no languages set)' n_codeql='-'
+          if [ "$CODEQL_LANGUAGES" != '[]' ]; then
+            codeql_scope="codeql ($(jq -r 'join(", ")' <<<"$CODEQL_LANGUAGES"))"
+            total=0 missing=''
+            for lang in $(jq -r '.[]' <<<"$CODEQL_LANGUAGES"); do
+              dir="$RUNNER_TEMP/codeql-reports/codeql-report-$lang"
+              if n=$(jq -es '[.[].runs[].results | length] | add' "$dir"/*.sarif 2>/dev/null); then
+                echo "codeql, $lang: $n"
+                total=$((total + n))
+              else
+                missing="$missing $lang"
+              fi
+            done
+            n_codeql="$total${missing:+, no result for$missing}"
+          fi
 
-            const list = await github.paginate(github.rest.issues.listComments, {
-              owner: context.repo.owner, repo: context.repo.repo,
-              issue_number: context.issue.number, per_page: 100,
-            });
-            const prev = list.find(c => c.body && c.body.includes(marker));
-            if (prev) {
-              await github.rest.issues.updateComment({
-                owner: context.repo.owner, repo: context.repo.repo,
-                comment_id: prev.id, body,
-              });
-            } else {
-              await github.rest.issues.createComment({
-                owner: context.repo.owner, repo: context.repo.repo,
-                issue_number: context.issue.number, body,
-              });
-            }
+          {
+            echo '## Security scan'
+            echo
+            echo '| Stage | Scope | Findings | Result |'
+            echo '|---|---|---|---|'
+            echo "| 1 · Secrets | gitleaks, **blocks the release** | - | ${R_SECRETS:-unknown} |"
+            echo "| 2 · Dependencies | $dep_tool | ${N_DEPS:--} | ${R_DEPS:-unknown} |"
+            echo "| 3 · SAST | semgrep ($ECOSYSTEM packs) | ${N_SAST:--} | ${R_SAST:-unknown} |"
+            echo "| 4 · Workflows | zizmor | ${N_WORKFLOWS:--} | ${R_WORKFLOWS:-unknown} |"
+            echo "| 5 · CodeQL | $codeql_scope | $n_codeql | ${R_CODEQL:-unknown} |"
+            echo
+            if [ "$R_SECRETS" = success ]; then
+              echo '> Findings in stages 2 to 5 do not stop a release. Their full reports are in the artifacts of this run for 14 days.'
+            else
+              echo '> **The secrets stage did not pass, so there is no release.** If its log shows a leaked secret, replace that secret at its provider first, then remove it. Deleting the line is not enough once it has been pushed.'
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
