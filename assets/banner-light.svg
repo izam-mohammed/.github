@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-labelledby="t d">
   <title id="t">.github</title>
-  <desc id="d">A school report card for your pull request. Secrets, marked by gitleaks: F, circled in red, expelled, merge blocked. Dependencies, osv-scanner: C minus, hangs out with old versions, noted. Code, semgrep: B, mildly concerning, noted. Workflows, zizmor: A minus with a gold star, brave yaml, noted. Footnote: only one subject can hold you back, the rest get a letter home, which is a pull request comment.</desc>
+  <desc id="d">A school report card for your next release. Secrets, marked by gitleaks: F, circled in red, expelled, release blocked. Dependencies, osv-scanner: C minus, hangs out with old versions, noted. Code, semgrep: B, mildly concerning, noted. Workflows, zizmor: A minus with a gold star, brave yaml, noted. Footnote: only one subject can hold you back, the rest get a letter home, which is a report on the run page.</desc>
 
   <defs>
     <pattern id="ruled" width="1200" height="34" patternUnits="userSpaceOnUse" y="6">
@@ -19,7 +19,7 @@
   <!-- header -->
   <text x="116" y="74" font-family="Georgia, 'Times New Roman', serif" font-size="44" font-weight="700" letter-spacing="3" fill="#1f2328">REPORT CARD</text>
   <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="15" fill="#6b6455">
-    <text x="118" y="104">student: your pull request · term: every push · school: .github (shared ci)</text>
+    <text x="118" y="104">student: your next release · term: every version tag · school: .github (shared ci)</text>
   </g>
 
   <!-- the grades -->
@@ -58,14 +58,14 @@
 
   <!-- blue pen -->
   <g font-family="'Bradley Hand', 'Segoe Print', 'Chalkboard SE', 'Comic Sans MS', cursive" font-size="21" fill="#1d4ed8">
-    <text x="660" y="196" fill="#c62828" font-weight="700">expelled. merge blocked.</text>
+    <text x="660" y="196" fill="#c62828" font-weight="700">expelled. release blocked.</text>
     <text x="660" y="230">hangs out with old versions. noted.</text>
     <text x="660" y="264">mildly concerning. noted.</text>
     <text x="660" y="298">brave yaml. noted.</text>
   </g>
 
   <!-- the bit the parents read -->
-  <text x="118" y="356" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="19" fill="#6b6455">only one subject can hold you back. the rest get a letter home (a pr comment).</text>
+  <text x="118" y="356" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="19" fill="#6b6455">only one subject can hold you back. the rest get a letter home (the run page).</text>
   <path d="M900 352 c10 -22 20 -22 18 -2 c-2 14 10 -18 22 -10 c8 6 -4 16 6 12 c14 -6 22 -20 34 -14 c8 4 0 14 12 10 c10 -4 24 -12 40 -8" fill="none" stroke="#1d4ed8" stroke-width="2" stroke-linecap="round"/>
   <line x1="890" y1="362" x2="1150" y2="362" stroke="#6b6455" stroke-width="1"/>
   <text x="1150" y="378" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace" font-size="12" fill="#6b6455">gitleaks, head of discipline</text>
